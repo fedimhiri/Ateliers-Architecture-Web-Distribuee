@@ -12,6 +12,7 @@
         <option value="$PROJECT_DIR$/Discoverry/pom.xml" />
         <option value="$PROJECT_DIR$/microservices/candidat/pom.xml" />
         <option value="$PROJECT_DIR$/microservices/canditature/pom.xml" />
+        <option value="$PROJECT_DIR$/Gateway/pom.xml" />
       </list>
     </option>
     <option name="ignoredFiles">
