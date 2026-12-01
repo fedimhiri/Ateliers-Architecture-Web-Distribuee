@@ -1,12 +1,12 @@
 package esprit.canditature.feignClient;
 
+import esprit.canditature.dto.JobResponse;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 
-@FeignClient(name = "JOB")
+@FeignClient(name = "JOB", fallbackFactory = JobFallbackFactory.class)
 public interface jobClient {
     @GetMapping("/api/jobs/{id}")
-    jobClient findById(@PathVariable("id") Long id);
-
+    JobResponse findById(@PathVariable("id") Long id);
 }

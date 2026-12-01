@@ -4,15 +4,20 @@ import jakarta.persistence.*;
 import java.time.LocalDate;
 
 @Entity
-@Table(name = "candidature")
+@Table(name = "candidature", uniqueConstraints = @UniqueConstraint(
+        name = "uk_candidature_candidate_job", columnNames = {"candidate_id", "job_id"}))
 public class candidature {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private long id;
 
+    @Column(name = "candidate_id", nullable = false)
     private long candidateId;
+    @Column(name = "job_id", nullable = false)
     private long jobId;
+    @Lob
+    @Column(nullable = false)
     private String motivation;
     private LocalDate applicationDate;
 
