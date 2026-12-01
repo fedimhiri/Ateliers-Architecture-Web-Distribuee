@@ -1,4 +1,4 @@
-package esprit.canditature;
+package esprit.candidature;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
