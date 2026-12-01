@@ -1,218 +1,90 @@
-# Architecture Web Distribuée — Ateliers 1 et 2
+# AWD — Atelier 3 : Communication synchrone
 
-**Établissement :** ESPRIT  
-**Année universitaire :** 2026–2027  
-**Matière :** Architecture Web Distribuée
+Java 17, Maven, Spring Boot 3.2.5 / Spring Cloud 2023.0.4 pour Eureka, candidat, job et canditature. Gateway, meeting et notification restent hors périmètre.
 
-## Membres de l'équipe
+## Architecture
 
-- Mohamed Fedi Mhiri
-- Mohamed Aziz Bougacha
-- Yosr Kobbi
-- Yassmine Rahmouni
+```mermaid
+flowchart LR
+    Client --> C[CANDITATURE :8085]
+    C -->|Feign GET| A[CANDIDAT :8089]
+    C -->|Feign GET| J[JOB :8082]
+    C --> H1[(H2 applications)]
+    A --> H2[(H2 candidats)]
+    J --> M[(MySQL job_db)]
+    C -. découverte .-> E[Eureka :8761]
+    A -. inscription .-> E
+    J -. inscription .-> E
+```
 
----
+Chaque service possède sa propre base. CANDITATURE stocke uniquement les identifiants distants et ses propres champs. `CandidatClient` et `JobClient` appellent les API par leur nom Eureka ; `ApplicationDetails` agrège les résultats pour le GET enrichi. Le port 8089 correspond aux captures ; le port par défaut du ZIP est 8081. Gateway n'est pas nécessaire pour les appels Feign internes.
 
-## Présentation du projet
+## Démarrage avec IntelliJ IDEA
 
-Ce projet regroupe les travaux réalisés dans le cadre de deux ateliers d'Architecture Web Distribuée :
+1. Démarrer MySQL sur le port **3307**. Importer `microservices/job/database/job_db.sql` via phpMyAdmin ou MySQL Workbench. Attention : ce script réinitialise les tables job et category. Ne pas l'exécuter sur une base contenant des données à conserver.
+2. Ouvrir le backend dans IntelliJ IDEA et charger les modules Maven.
+3. Démarrer le module Discovery (Eureka), puis les applications Spring Boot des modules candidat, job et canditature depuis IntelliJ IDEA.
+4. Pour reproduire les captures, configurer le port 8089 du service candidat dans sa configuration de lancement IntelliJ (`SERVER_PORT=8089`).
 
-- **Atelier 1 :** Implémentation d'un serveur Eureka.
-- **Atelier 2 :** Observabilité des microservices avec Spring Boot Actuator.
+Attendre l'inscription des trois services dans http://localhost:8761. Swagger candidature : http://localhost:8085/swagger-ui.html . Base H2 persistante dans `microservices/canditature/data` si lancé depuis ce dossier. Aucun URL de fournisseur codé en dur dans les clients Feign. Nom `CANDITATURE` conservé pour compatibilité avec Gateway et le sujet.
 
-L'objectif est de mettre en place une architecture microservices permettant l'enregistrement et la découverte des services, puis de surveiller leur état de santé et de détecter les éventuelles pannes.
+## API
 
-## Architecture des microservices
-
-Le projet contient les microservices suivants :
-
-| Microservice | Technologie | Base de données | Port |
-|---|---|---|---|
-| Discovery | Spring Boot / Eureka Server | — | 8761 |
-| Candidat | Spring Boot | H2 | 8082, 8087 |
-| Job | Spring Boot | MySQL | 8086 |
-| Meeting | Node.js / Express | — | 8088 |
-| Notification | Python / FastAPI | — | 8089, 8091 |
-
-Les microservices sont enregistrés dans le serveur Eureka, accessible à l'adresse `http://localhost:8761`.
-
----
-
-# Atelier 1 — Implémentation Eureka Server
-
-## Objectif
-
-L'objectif de ce premier atelier est de mettre en place un serveur de découverte Eureka permettant aux microservices de s'enregistrer automatiquement et de communiquer dans une architecture distribuée.
-
-## Travail réalisé
-
-### 1. Configuration du serveur Eureka
-
-Nous avons configuré un serveur Eureka avec Spring Boot et Spring Cloud Netflix Eureka Server.
-
-Le serveur démarre sur le port **8761** et fournit un dashboard permettant de visualiser les microservices enregistrés.
-
-### 2. Enregistrement des microservices
-
-Nous avons configuré les clients Eureka pour les microservices :
-
-- Candidat (Spring Boot)
-- Job (Spring Boot)
-- Meeting (Node.js)
-- Notification (Python)
-
-Chaque microservice s'enregistre auprès d'Eureka et apparaît dans le dashboard.
-
-### 3. Création de plusieurs instances
-
-Nous avons lancé plusieurs instances de certains microservices pour vérifier qu'Eureka peut gérer plusieurs instances d'une même application.
-
-| Microservice | Nombre d'instances | Ports |
+| Méthode | Chemin (préfixe `/mic3/candidature`) | Résultat |
 |---|---|---|
-| CANDIDAT | 2 | 8082, 8087 |
-| JOB | 1 | 8086 |
-| MEETING | 1 | 8088 |
-| NOTIFICATION | 2 | 8089, 8091 |
-| **Total** | **6** | |
+| GET | `/candidat/{id}` | Candidat distant complet |
+| GET | `/applications?candidateId=1&jobId=2` | Liste, filtres indépendants ou combinés |
+| GET | `/applications/{id}` | Candidature enrichie avec candidat et job |
+| POST | `/applications` | 201 + Location |
+| PUT | `/applications/{id}` | 200, motivation et/ou date uniquement |
+| DELETE | `/applications/{id}` | 204 |
 
-### 4. Résultat — Dashboard Eureka
+Motivation non vide (maximum 4000 caractères), identifiants positifs. Date ISO `yyyy-MM-dd`, aujourd'hui par défaut, future interdite. Unicité SQL du couple candidat/job. Aucune association JPA interservice. GET liste ne déclenche aucun appel distant. Erreurs JSON ProblemDetail : 400 validation, 404 absent, 409 doublon/offre fermée, 502 décodage/réponse amont inattendue, 503 indisponibilité.
 
-La capture suivante présente le dashboard Eureka avec les quatre microservices et leurs six instances enregistrées.
+## Exemple de création
 
-Toutes les instances affichent le statut **UP**, ce qui confirme leur enregistrement dans Eureka.
+`POST http://localhost:8085/mic3/candidature/applications`
 
-![Dashboard Eureka - Atelier 1](documentation/captures/atelier1_eureka.png)
+```json
+{
+  "candidateId": 1,
+  "jobId": 1,
+  "motivation": "Je souhaite rejoindre votre équipe."
+}
+```
 
-**Résultat :** Nous avons réussi à configurer le serveur Eureka, à enregistrer les microservices et à lancer plusieurs instances pour Candidat et Notification.
+Utiliser des identifiants existants, un job disponible et un couple non encore enregistré. Le service candidat utilise une configuration H2 avec `ddl-auto=create` dans le ZIP : vérifier/recréer les données après redémarrage. Consulter les candidats sur http://localhost:8089/mic1/candidates et les jobs sur http://localhost:8082/api/jobs.
 
----
+## Tests et captures réelles
 
-# Atelier 2 — Observabilité avec Spring Boot Actuator
+| Figure | Test | Observation |
+|---|---|---|
+| [01](screenshots/01-eureka.png) | Découverte des services | Eureka affiche CANDIDAT (8089), CANDITATURE (8085), JOB (8082) et GATEWAY (8096) au statut UP. L’inscription au registre est confirmée, sans garantir à elle seule la santé des API. |
+| [02](screenshots/02-post-201.png) | Création de candidature — HTTP 201 | Le POST avec candidateId=1 et jobId=1 réussit. La candidature reçoit id=1 et la date du jour 2026-12-01, sans date fournie dans la requête. |
+| [03](screenshots/03-doublon-409.png) | Candidature en double — HTTP 409 | La répétition du même couple candidat/job est refusée avec Application already exists. La règle d’unicité est respectée. |
+| [04](screenshots/04-job-ferme.png) | Fermeture de l’offre n°2 | La consultation du job Angular Developer montre available=false. Cette donnée appartient au service JOB et à sa base MySQL. |
+| [05](screenshots/05-job-409.png) | Offre indisponible — HTTP 409 | Le POST est refusé avec Job is closed. CANDITATURE tient compte de la disponibilité retournée par JOB via OpenFeign. |
+| [06](screenshots/06-ressource-404.png) | Ressource distante absente — HTTP 404 | La réponse Candidate or job not found confirme la remontée d’une absence distante. Le corps de la requête n’est pas visible : l’identifiant testé ne peut pas être confirmé. |
+| [07](screenshots/07-service-503.png) | Service distant indisponible — HTTP 503 | Après l’arrêt de CANDIDAT selon le scénario de test, le POST retourne Remote service unavailable. La capture confirme le code 503. |
+| [08](screenshots/08-feign.png) | Communication synchrone OpenFeign | Les derniers appels GET vers CANDIDAT/1 et JOB/3 retournent 200 en 37 ms et 17 ms. Les noms Eureka sont utilisés sans port fixe dans les clients. |
+| [09](screenshots/09-get-enrichi.png) | Consultation de candidature enrichie | La réponse contient la candidature n°1, le candidat avec son adresse et le job Java Spring Boot Developer. Les données distantes sont agrégées dans ApplicationDetails. |
+| [10](screenshots/10-put-verification.png) | Vérification de la modification | La motivation de la candidature n°1 a changé ; les objets candidate et job restent présents. La capture montre l’état après modification, pas la réponse HTTP du PUT. |
+| [11](screenshots/11-delete-verification.png) | Vérification après suppression | La consultation de la candidature n°1 renvoie Application not found (404). Cette absence est cohérente avec la suppression, mais le code 204 du DELETE n’est pas visible. |
 
-## Objectif
+Rapport complet : [Rapport PDF](Rapport_Atelier3_OpenFeign.pdf).
 
-L'objectif de ce deuxième atelier est de surveiller l'état de santé des microservices, de consulter leurs métriques et de détecter les pannes.
+## Reproduire les tests
 
-Pour cela, nous avons utilisé Spring Boot Actuator pour les services Java et ajouté des endpoints de santé aux services Node.js et Python.
+- POST valide : 201 ; répéter le même POST : 409.
+- Fermer une offre avec `PATCH /api/jobs/2/availability?available=false`, puis postuler : 409. Réactiver ensuite l'offre avec `available=true`.
+- Utiliser un candidat ou un job inexistant : 404.
+- Utiliser un couple valide et non utilisé avec une date future : 400.
+- Arrêter CANDIDAT, attendre la mise à jour du registre et du cache Eureka, puis postuler : 503. Redémarrer CANDIDAT ensuite.
+- Consulter les logs Feign et effectuer GET liste, GET avec filtres, GET par ID enrichi, PUT de la motivation et DELETE par ID.
+- Le test 502 nécessite un fournisseur simulé retournant une réponse incompatible.
 
-## Partie 1 — Mise en place de Spring Boot Actuator
+Les tests automatisés peuvent être lancés depuis la fenêtre Maven d'IntelliJ IDEA, en sélectionnant le module canditature puis **Lifecycle → test**. Les tests manuels se réalisent via Swagger et le navigateur.
 
-Nous avons ajouté la dépendance `spring-boot-starter-actuator` aux microservices Candidat et Job.
+## Limites et état de livraison
 
-Nous avons ensuite configuré les endpoints suivants :
-
-| Endpoint | Fonction |
-|---|---|
-| `/actuator/health` | Vérifier l'état de santé du microservice |
-| `/actuator/info` | Afficher les informations de l'application |
-| `/actuator/metrics` | Consulter les métriques disponibles |
-
-Nous avons également activé la transmission de l'état de santé vers Eureka avec la propriété :
-
-`eureka.client.healthcheck.enabled=true`
-
-## Partie 2 — Vérification de l'état de santé
-
-Nous avons testé l'endpoint `/actuator/health` des microservices Candidat et Job.
-
-Les résultats ont confirmé que :
-
-- Le microservice Candidat fonctionne avec sa base H2.
-- Le microservice Job fonctionne avec sa base MySQL.
-- Actuator permet d'afficher l'état des différents composants.
-
-## Partie 3 — Simulation d'une panne MySQL
-
-Nous avons simulé une panne en arrêtant MySQL depuis XAMPP, tout en laissant le microservice Job en cours d'exécution.
-
-**Résultats observés :**
-
-1. Avant la panne, le microservice Job avait le statut `UP`.
-2. Après l'arrêt de MySQL, Actuator a détecté la perte de connexion et affiché `DOWN`.
-3. Le statut `DOWN` a également été transmis au dashboard Eureka.
-4. Après le redémarrage de MySQL, le microservice Job a retrouvé le statut `UP`.
-
-Cette expérience montre l'intérêt de relier Spring Boot Actuator à Eureka afin de surveiller la santé réelle des microservices.
-
-## Partie 4 — Consultation des informations et métriques
-
-Nous avons utilisé les endpoints `/actuator/info` et `/actuator/metrics` du microservice Candidat.
-
-Les métriques consultées comprennent notamment :
-
-- `jvm.memory.used` : mémoire utilisée par la JVM.
-- `http.server.requests` : statistiques des requêtes HTTP.
-- `COUNT` : nombre de requêtes.
-- `TOTAL_TIME` : durée cumulée des requêtes.
-- `MAX` : durée maximale mesurée.
-
-Ces informations permettent de mieux comprendre le fonctionnement et les performances du microservice.
-
-## Partie 5 — Santé des services Node.js et Python
-
-### Microservice Meeting — Node.js / Express
-
-Nous avons ajouté deux endpoints :
-
-- `GET /health` : retourne `{"status":"UP"}`.
-- `GET /info` : retourne le nom et la version du service.
-
-Nous avons également configuré `healthCheckUrl` et `statusPageUrl` dans le client Eureka.
-
-**Endpoints :**
-
-- `http://localhost:8088/health`
-- `http://localhost:8088/info`
-
-### Microservice Notification — Python / FastAPI
-
-Nous avons ajouté les endpoints :
-
-- `GET /health` : vérifie la disponibilité du microservice.
-- `GET /info` : affiche le nom et la version du service.
-
-Nous avons configuré les paramètres `health_check_url` et `status_page_url` lors de l'enregistrement du microservice dans Eureka.
-
-**Endpoints :**
-
-- `http://localhost:8089/health`
-- `http://localhost:8089/info`
-
-Nous avons ensuite vérifié les URL enregistrées dans Eureka à l'adresse :
-
-`http://localhost:8761/eureka/apps/NOTIFICATION`
-
-Le registre Eureka confirme que le microservice Notification est enregistré avec le statut `UP` et les bonnes URL de santé et d'information.
-
----
-
-## Rapport et captures de l'atelier 2
-
-Le compte rendu détaillé contient les captures des tests, les résultats obtenus et les explications des différentes étapes.
-
-**[Consulter le rapport complet de l'atelier 2 (PDF)](documentation/atelier2_actuator.pdf)**
-
----
-
-## Technologies utilisées
-
-- Java
-- Spring Boot
-- Spring Cloud Netflix Eureka
-- Spring Boot Actuator
-- Node.js et Express
-- Python et FastAPI
-- MySQL et H2
-- Maven
-- IntelliJ IDEA
-- Git et GitHub
-
-## Conclusion générale
-
-Ces deux ateliers nous ont permis de mettre en place et de superviser une architecture microservices.
-
-Le premier atelier nous a permis de comprendre le fonctionnement d'Eureka et de la découverte des services.
-
-Le deuxième atelier nous a montré comment surveiller l'état de santé des microservices, consulter leurs métriques et détecter les pannes grâce à Spring Boot Actuator et aux endpoints de santé personnalisés.
-
-Nous avons ainsi pu observer le fonctionnement d'une architecture distribuée et l'importance de la supervision des services.
+Les captures attestent les résultats décrits dans le tableau, mais ne montrent pas le code de réponse PUT 200 ni DELETE 204, le test de date future, le 502 ou les filtres GET. Les tests automatisés et la publication GitHub ne sont pas attestés. Les bonus Resilience4j et ErrorDecoder personnalisé ne sont pas inclus. Aucune transaction distribuée ne garantit que l'offre reste ouverte entre sa vérification et l'insertion locale.

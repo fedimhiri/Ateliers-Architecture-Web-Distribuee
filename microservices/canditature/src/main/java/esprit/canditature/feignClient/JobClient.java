@@ -1,0 +1,9 @@
+package esprit.canditature.feignClient;
+import esprit.canditature.dto.JobDto;
+import org.springframework.cloud.openfeign.FeignClient;
+import org.springframework.web.bind.annotation.*;
+@FeignClient(name="JOB")
+public interface JobClient {
+    @GetMapping("/api/jobs/{id}")
+    JobDto findById(@PathVariable("id") Long id);
+}

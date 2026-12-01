@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # IntelliJ IDEA
 .idea/
 *.iml
@@ -32,3 +33,11 @@ Thumbs.db
 # Archives et vidéos non nécessaires au rendu
 *.zip
 *.mp4
+=======
+
+**/target/
+**/data/
+**/.venv/
+**/__pycache__/
+**/node_modules/
+>>>>>>> c7081e2 (Atelier 3 - Communication synchrone avec Eureka et OpenFeign)
